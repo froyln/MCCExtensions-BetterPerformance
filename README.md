@@ -17,20 +17,22 @@ BetterPerformance reduces allocations in collision checks, chunk palettes, hoppe
 
 ## Benchmarks
 
-BetterPerformance reduced mean tick time in all four paired trials with hoppers and pigs. With hoppers alone, the server thread allocated **67.5% fewer bytes per tick**.
+**TPS** measures ticks per second. Higher is faster. **MSPT** measures milliseconds per tick. Lower is faster.
 
-| Workload | Off (ms/tick) | On (ms/tick) | Tick time reduction | Fewer bytes allocated per tick |
+These tests used Carpet tick warp to remove the normal **20 TPS** cap. The TPS columns show uncapped throughput. A server running at normal speed has 50 ms to finish each tick.
+
+| Workload | TPS off | TPS on | MSPT off | MSPT on |
 |---|---:|---:|---:|---:|
-| One simulated player | 0.821 | 0.809 | 1.4% | 1.5% |
-| 2,048 hoppers under empty droppers | 0.788 | 0.629 | 20.2% | 67.5% |
-| Hoppers and 192 pigs with AI disabled | 1.427 | 0.966 | 32.3% | 53.6% |
-| Hoppers, pigs, redstone, 16 pistons and 16 lamps | 15.017 | 14.170 | 5.6% | 40.0% |
+| One simulated player | 1,218.2 | 1,235.7 | 0.821 | 0.809 |
+| 2,048 hoppers under empty droppers | 1,269.5 | 1,590.4 | 0.788 | 0.629 |
+| Hoppers and 192 pigs with AI disabled | 700.9 | 1,035.6 | 1.427 | 0.966 |
+| Hoppers, pigs, redstone, 16 pistons and 16 lamps | 66.6 | 70.6 | 15.017 | 14.170 |
 
-**Tick spikes persisted with flashing lamps.** The mixed workload switched power every eight ticks. With BetterPerformance enabled, the 95th percentile reached 121.3 ms, above the 50 ms budget for 20 TPS. In one additional pair with stone replacing the lamps, neither run exceeded 50 ms across 2,000 measured ticks. This comparison includes all lamp updates and cannot isolate lighting costs.
+**Flashing lamps still caused lag spikes.** The mixed workload switched power every eight ticks. With BetterPerformance enabled, the 95th percentile reached 121.3 MSPT. In two extra runs with stone replacing the lamps, neither run exceeded 50 MSPT across 2,000 measured ticks.
 
-**Method.** Each column reports the median of four trial means. Percentages use unrounded values. All eight main trials and two lamp controls ran 9,500 accelerated ticks each in fresh flat worlds. Measurements exclude setup and warmup. Both configurations used the same patched launcher on Kisde-Carpet 1.12.2, OpenJDK 8u514, a 1 GiB heap and a shared Ryzen 5 2600.
+**Method.** Off and on refer to BetterPerformance. MSPT is the median of four run averages per condition. TPS is 1,000 divided by the unrounded MSPT. Each run used a fresh flat world and 9,500 accelerated ticks. Measurements exclude setup and warmup.
 
-The mixed workload ran slower with BetterPerformance in one of four pairs. Natural spawning was disabled. These tests do not predict multiplayer TPS or measure mob AI.
+Both configurations used the same patched launcher on Kisde-Carpet 1.12.2, OpenJDK 8u514, a 1 GiB heap and a shared Ryzen 5 2600. The mixed workload ran slower with BetterPerformance in one of four pairs. Natural spawning and pig AI were disabled. Multiplayer TPS was not measured.
 
 ## Build
 
