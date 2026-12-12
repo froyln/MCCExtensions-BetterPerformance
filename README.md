@@ -15,6 +15,23 @@
 
 BetterPerformance reduces allocations in collision checks, chunk palettes, hopper scans, lighting, redstone and entity updates. It leaves vanilla chunk loading and update order in place. It does not change Carpet rules or edit the server JAR.
 
+## Benchmarks
+
+BetterPerformance reduced mean tick time in all four paired trials with hoppers and pigs. With hoppers alone, the server thread allocated **67.5% fewer bytes per tick**.
+
+| Workload | Off (ms/tick) | On (ms/tick) | Tick time reduction | Fewer bytes allocated per tick |
+|---|---:|---:|---:|---:|
+| One simulated player | 0.821 | 0.809 | 1.4% | 1.5% |
+| 2,048 hoppers under empty droppers | 0.788 | 0.629 | 20.2% | 67.5% |
+| Hoppers and 192 pigs with AI disabled | 1.427 | 0.966 | 32.3% | 53.6% |
+| Hoppers, pigs, redstone, 16 pistons and 16 lamps | 15.017 | 14.170 | 5.6% | 40.0% |
+
+**Tick spikes persisted with flashing lamps.** The mixed workload switched power every eight ticks. With BetterPerformance enabled, the 95th percentile reached 121.3 ms, above the 50 ms budget for 20 TPS. In one additional pair with stone replacing the lamps, neither run exceeded 50 ms across 2,000 measured ticks. This comparison includes all lamp updates and cannot isolate lighting costs.
+
+**Method.** Each column reports the median of four trial means. Percentages use unrounded values. All eight main trials and two lamp controls ran 9,500 accelerated ticks each in fresh flat worlds. Measurements exclude setup and warmup. Both configurations used the same patched launcher on Kisde-Carpet 1.12.2, OpenJDK 8u514, a 1 GiB heap and a shared Ryzen 5 2600.
+
+The mixed workload ran slower with BetterPerformance in one of four pairs. Natural spawning was disabled. These tests do not predict multiplayer TPS or measure mob AI.
+
 ## Build
 
 The extension requires the `server.allocationOptimizations` capability. The included [patch](support/mccextensions.patch) connects the API and adapter sources under `support/` to a pinned MCCExtensions checkout. Use a fresh directory and keep both repositories side by side with the names shown. Install a JDK for Gradle 8.14 and a Java 8 JDK for the build toolchain.
