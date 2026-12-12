@@ -80,14 +80,15 @@ index 90b12b2..a7ba876 100644
      private int runCli(Path home, String... args) throws Exception {
          List<String> cmd = new ArrayList<>();
 diff --git a/mccextensions-adapter-kisde-1.12.2/build.gradle b/mccextensions-adapter-kisde-1.12.2/build.gradle
-index d98a182..92f2a55 100644
+index d98a182..5534954 100644
 --- a/mccextensions-adapter-kisde-1.12.2/build.gradle
 +++ b/mccextensions-adapter-kisde-1.12.2/build.gradle
-@@ -25,2 +25,4 @@ shadowJar {
+@@ -25,2 +25,5 @@ shadowJar {
      }
  }
 +
 +sourceSets.main.java.srcDir rootProject.file('../MCCExtensions-BetterPerformance/support/mccextensions-adapter-kisde-1.12.2/src/main/java')
++sourceSets.test.java.srcDir rootProject.file('../MCCExtensions-BetterPerformance/support/mccextensions-adapter-kisde-1.12.2/src/test/java')
 diff --git a/mccextensions-adapter-kisde-1.12.2/src/main/java/dev/mccextensions/adapter/kisde1122/Kisde1122Adapter.java b/mccextensions-adapter-kisde-1.12.2/src/main/java/dev/mccextensions/adapter/kisde1122/Kisde1122Adapter.java
 index 36707ff..b96a960 100644
 --- a/mccextensions-adapter-kisde-1.12.2/src/main/java/dev/mccextensions/adapter/kisde1122/Kisde1122Adapter.java
@@ -218,7 +219,7 @@ index 2f777b9..47a65f1 100644
          capabilityInstances.put(ChunkPregenCapability.class, createChunkPregenCapability());
          capabilityInstances.put(ChunkMapTelemetryCapability.class, createChunkMapTelemetryCapability());
 diff --git a/mccextensions-adapter-kisde-1.12.2/src/test/java/dev/mccextensions/adapter/kisde1122/Kisde1122AdapterTest.java b/mccextensions-adapter-kisde-1.12.2/src/test/java/dev/mccextensions/adapter/kisde1122/Kisde1122AdapterTest.java
-index 2c34d62..645642b 100644
+index 2c34d62..2b678b6 100644
 --- a/mccextensions-adapter-kisde-1.12.2/src/test/java/dev/mccextensions/adapter/kisde1122/Kisde1122AdapterTest.java
 +++ b/mccextensions-adapter-kisde-1.12.2/src/test/java/dev/mccextensions/adapter/kisde1122/Kisde1122AdapterTest.java
 @@ -1,4 +1,5 @@
@@ -250,7 +251,7 @@ index 2c34d62..645642b 100644
 +        assertEquals(35, patches.size());
 
          try (ZipFile zf = new ZipFile(REFERENCE_JAR.toFile());
-@@ -88,5 +94,90 @@ public class Kisde1122AdapterTest {
+@@ -88,5 +94,92 @@ public class Kisde1122AdapterTest {
      }
 
 -    private static byte[] readAll(InputStream is) throws Exception {
@@ -338,6 +339,8 @@ index 2c34d62..645642b 100644
 +            }
 +        }
 +    }
++
++    static Path referenceJar() { return REFERENCE_JAR; }
 +
 +    private static byte[] readAll(InputStream is) throws IOException {
          try (InputStream in = is; ByteArrayOutputStream out = new ByteArrayOutputStream()) {

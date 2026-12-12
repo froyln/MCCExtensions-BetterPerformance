@@ -41,6 +41,9 @@ public final class AllocationPatch implements ClassPatch {
         reader.accept(owner, 0);
         int matches = 0;
         if (enumType != null) {
+            for (FieldNode field : owner.fields) {
+                if (CACHE.equals(field.name)) return null;
+            }
             String array = "[L" + enumType + ";";
             owner.fields.add(new FieldNode(ACC_PRIVATE | ACC_STATIC | ACC_VOLATILE | ACC_SYNTHETIC,
                     CACHE, array, null, null));
