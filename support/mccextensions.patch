@@ -1,0 +1,363 @@
+diff --git a/integration-tests/build.gradle b/integration-tests/build.gradle
+index 821b213..cf2139b 100644
+--- a/integration-tests/build.gradle
++++ b/integration-tests/build.gradle
+@@ -16,4 +16,5 @@ dependencies {
+
+ tasks.named('test') {
++    inputs.files(project(':BetterPerformance').tasks.named('jar'))
+     dependsOn(
+         ':mccextensions-launcher:shadowJar',
+@@ -24,4 +25,5 @@ tasks.named('test') {
+     )
+     doFirst {
++        systemProperty 'betterPerformanceJar', project(':BetterPerformance').tasks.named('jar').get().archiveFile.get().asFile.absolutePath
+         systemProperty 'mccextensions.launcherJar', project(':mccextensions-launcher').tasks.named('shadowJar').get().archiveFile.get().asFile.absolutePath
+         systemProperty 'mccextensions.agentJar', project(':mccextensions-agent').tasks.named('shadowJar').get().archiveFile.get().asFile.absolutePath
+diff --git a/integration-tests/src/test/java/dev/mccextensions/it/EndToEndAcceptanceIT.java b/integration-tests/src/test/java/dev/mccextensions/it/EndToEndAcceptanceIT.java
+index 90b12b2..a7ba876 100644
+--- a/integration-tests/src/test/java/dev/mccextensions/it/EndToEndAcceptanceIT.java
++++ b/integration-tests/src/test/java/dev/mccextensions/it/EndToEndAcceptanceIT.java
+@@ -324,4 +324,60 @@ public class EndToEndAcceptanceIT {
+     }
+
++    @Test
++    public void betterPerformancePreservesVanillaRulesAndTransfers() throws Exception {
++        Assume.assumeTrue(Files.isRegularFile(kisdeJar()));
++        Path root = tmp.newFolder("betterperformance").toPath();
++        Path home = root.resolve("mccextensions");
++        Path server = root.resolve("server");
++        prepareServerDir(server);
++        writeConfig(home, server, kisdeJar(), "fail-fast", "enabled", true);
++        Files.createDirectories(home.resolve("extensions"));
++        Files.copy(Paths.get(System.getProperty("betterPerformanceJar")), home.resolve("extensions/BetterPerformance.jar"));
++        Path conf = server.resolve("world/carpet.conf");
++        Files.createDirectories(conf.getParent());
++        byte[] original = "# keep operator settings\npushLimit 12\n".getBytes(StandardCharsets.UTF_8);
++        Files.write(conf, original);
++        ManagedServerRun run = startLauncher(home, false);
++        try {
++            boolean ready = run.waitForLog("Done (", 45);
++            assertTrue(run.logs(), ready);
++            assertTrue(run.logs(), run.logs().contains("BetterPerformance enabled allocation optimizations"));
++            for (String rule : Arrays.asList("redstoneDustAlgorithm", "optimizedTileEntities", "newLight",
++                    "optimizedTileEntityRemoval", "optimizedDespawnRange")) {
++                run.sendLine("carpet " + rule);
++                String value = rule.equals("redstoneDustAlgorithm") ? "vanilla" : "false";
++                assertTrue(run.logs(), run.waitForLog(rule + " is set to: " + value, 5));
++            }
++            run.sendLine("chunk load 1000 0");
++            run.sendLine("chunk load 1001 0");
++            run.sendLine("setblock 16008 65 8 chest");
++            run.sendLine("setblock 16008 66 8 hopper 0 replace {Items:[{Slot:4b,id:\"minecraft:stone\",Count:1b}]}");
++            run.sendLine("fill 16014 64 8 16016 64 8 stone");
++            run.sendLine("setblock 16016 65 8 piston 5");
++            run.sendLine("setblock 16015 65 8 redstone_wire");
++            run.sendLine("chunk unload 1001 0");
++            assertTrue(run.logs(), run.waitForLog("Chunk is queue to unload", 5));
++            awaitBlock(run, "16016 65 8 piston", "Cannot test for block outside of the world");
++            run.sendLine("setblock 16014 65 8 redstone_block");
++            awaitBlock(run, "16017 65 8 piston_head", "Successfully found the block at 16017, 65, 8");
++            awaitBlock(run, "16008 65 8 chest -1 {Items:[{id:\"minecraft:stone\",Count:1b}]}",
++                    "Successfully found the block at 16008, 65, 8");
++            assertFalse(run.logs(), run.logs().contains("Failed transforming"));
++            assertFalse(run.logs(), run.logs().contains("Skipping allocation optimization"));
++        } finally {
++            run.sendLine("stop");
++            assertEquals(0, run.waitForExit(30));
++        }
++        assertArrayEquals(original, Files.readAllBytes(conf));
++    }
++
++    private static void awaitBlock(ManagedServerRun run, String query, String expected) throws Exception {
++        for (int attempt = 0; attempt < 5; attempt++) {
++            run.sendLine("testforblock " + query);
++            if (run.waitForLog(expected, 1)) return;
++        }
++        fail(run.logs());
++    }
++
+     private int runCli(Path home, String... args) throws Exception {
+         List<String> cmd = new ArrayList<>();
+diff --git a/mccextensions-adapter-kisde-1.12.2/build.gradle b/mccextensions-adapter-kisde-1.12.2/build.gradle
+index d98a182..92f2a55 100644
+--- a/mccextensions-adapter-kisde-1.12.2/build.gradle
++++ b/mccextensions-adapter-kisde-1.12.2/build.gradle
+@@ -25,2 +25,4 @@ shadowJar {
+     }
+ }
++
++sourceSets.main.java.srcDir rootProject.file('../MCCExtensions-BetterPerformance/support/mccextensions-adapter-kisde-1.12.2/src/main/java')
+diff --git a/mccextensions-adapter-kisde-1.12.2/src/main/java/dev/mccextensions/adapter/kisde1122/Kisde1122Adapter.java b/mccextensions-adapter-kisde-1.12.2/src/main/java/dev/mccextensions/adapter/kisde1122/Kisde1122Adapter.java
+index 36707ff..b96a960 100644
+--- a/mccextensions-adapter-kisde-1.12.2/src/main/java/dev/mccextensions/adapter/kisde1122/Kisde1122Adapter.java
++++ b/mccextensions-adapter-kisde-1.12.2/src/main/java/dev/mccextensions/adapter/kisde1122/Kisde1122Adapter.java
+@@ -2,4 +2,5 @@ package dev.mccextensions.adapter.kisde1122;
+
+ import dev.mccextensions.adapter.kisde1122.bridge.KisdeServerBridge;
++import dev.mccextensions.adapter.kisde1122.patches.AllocationPatch;
+ import dev.mccextensions.adapter.kisde1122.patches.CarpetClientMessageHandlerPatch;
+ import dev.mccextensions.adapter.kisde1122.patches.CarpetCommandsPatch;
+@@ -25,4 +26,6 @@ import java.util.List;
+ import java.util.Set;
+
++import static dev.mccextensions.adapter.kisde1122.NotchMappings1122.*;
++
+ public final class Kisde1122Adapter implements ServerAdapter {
+     public static final String ADAPTER_ID = "kisde-carpet-1.12.2";
+@@ -39,4 +42,5 @@ public final class Kisde1122Adapter implements ServerAdapter {
+         Set<String> caps = new LinkedHashSet<>();
+         caps.add("carpet.rules");
++        caps.add("server.allocationOptimizations");
+         caps.add("commands");
+         caps.add("events.chat");
+@@ -72,5 +76,30 @@ public final class Kisde1122Adapter implements ServerAdapter {
+                 new DedicatedServerPatch(jar),
+                 new NetHandlerPlayServerPatch(jar),
+-                new PlayerListPatch(jar)
++                new PlayerListPatch(jar),
++                new AllocationPatch(jar, WORLD, FACING, 3),
++                new AllocationPatch(jar, CHUNK, FACING, 1),
++                new AllocationPatch(jar, REDSTONE_WIRE, FACING, 4),
++                new AllocationPatch(jar, REDSTONE_TORCH, FACING, 2),
++                new AllocationPatch(jar, PISTON_BASE, FACING, 2),
++                new AllocationPatch(jar, FIRE, FACING, 2),
++                new AllocationPatch(jar, WORLD_ENTITY_SPAWNER, CREATURE_TYPE, 1),
++                new AllocationPatch(jar, ENTITY_LIVING_BASE, EQUIPMENT_SLOT, 3),
++                new AllocationPatch(jar, ENTITY_LIVING, EQUIPMENT_SLOT, 3),
++                new AllocationPatch(jar, ENTITY_TRACKER_ENTRY, EQUIPMENT_SLOT, 1),
++                new AllocationPatch(jar, REDSTONE_DIODE, FACING, 2),
++                new AllocationPatch(jar, BUTTON, FACING, 1),
++                new AllocationPatch(jar, LEVER, FACING, 1),
++                new AllocationPatch(jar, LIQUID, FACING, 1),
++                new AllocationPatch(jar, STATIC_LIQUID, FACING, 1),
++                new AllocationPatch(jar, SPONGE, FACING, 2),
++                new AllocationPatch(jar, FROSTED_ICE, FACING, 2),
++                new AllocationPatch(jar, CONCRETE_POWDER, FACING, 1),
++                new AllocationPatch(jar, SWIM_NODE_PROCESSOR, FACING, 1),
++                new AllocationPatch(jar, SHULKER, FACING, 2),
++                new AllocationPatch(jar, GLOWSTONE_GENERATOR, FACING, 1),
++                new AllocationPatch(jar, GLOWSTONE_GENERATOR_2, FACING, 1),
++                new AllocationPatch(jar, BLOCK, null, 1),
++                new AllocationPatch(jar, HASH_PALETTE, null, 1),
++                new AllocationPatch(jar, TILE_ENTITY_HOPPER, null, 2)
+         );
+     }
+@@ -80,3 +109,13 @@ public final class Kisde1122Adapter implements ServerAdapter {
+         return new KisdeServerBridge(serverInstance, config, supportedCapabilities(config));
+     }
++
++    private static volatile boolean allocationOptimizations;
++
++    public static void enableAllocationOptimizations() {
++        allocationOptimizations = true;
++    }
++
++    public static boolean allocationOptimizationsEnabled() {
++        return allocationOptimizations;
++    }
+ }
+diff --git a/mccextensions-adapter-kisde-1.12.2/src/main/java/dev/mccextensions/adapter/kisde1122/NotchMappings1122.java b/mccextensions-adapter-kisde-1.12.2/src/main/java/dev/mccextensions/adapter/kisde1122/NotchMappings1122.java
+index c9cf51f..b20c435 100644
+--- a/mccextensions-adapter-kisde-1.12.2/src/main/java/dev/mccextensions/adapter/kisde1122/NotchMappings1122.java
++++ b/mccextensions-adapter-kisde-1.12.2/src/main/java/dev/mccextensions/adapter/kisde1122/NotchMappings1122.java
+@@ -26,4 +26,33 @@ public final class NotchMappings1122 {
+     public static final String CPACKET_CHAT_MESSAGE = "la";
+     public static final String PLAYER_LIST = "pl";
++    public static final String FACING = "fa";
++    public static final String EQUIPMENT_SLOT = "vl";
++    public static final String CREATURE_TYPE = "vr";
++    public static final String REDSTONE_WIRE = "atf";
++    public static final String REDSTONE_TORCH = "ath";
++    public static final String PISTON_BASE = "awj";
++    public static final String FIRE = "aqq";
++    public static final String WORLD_ENTITY_SPAWNER = "anb";
++    public static final String ENTITY_LIVING_BASE = "vp";
++    public static final String ENTITY_LIVING = "vq";
++    public static final String TILE_ENTITY_HOPPER = "avw";
++    public static final String NON_NULL_LIST = "fi";
++    public static final String ENTITY_TRACKER_ENTRY = "os";
++    public static final String REDSTONE_DIODE = "apw";
++    public static final String BUTTON = "apd";
++    public static final String LEVER = "art";
++    public static final String LIQUID = "aru";
++    public static final String STATIC_LIQUID = "auf";
++    public static final String SPONGE = "atz";
++    public static final String FROSTED_ICE = "aqt";
++    public static final String CONCRETE_POWDER = "apq";
++    public static final String SWIM_NODE_PROCESSOR = "ben";
++    public static final String SHULKER = "adi";
++    public static final String GLOWSTONE_GENERATOR = "baf";
++    public static final String GLOWSTONE_GENERATOR_2 = "azz";
++    public static final String BLOCK = "aow";
++    public static final String BOUNDING_BOX = "bhb";
++    public static final String HASH_PALETTE = "axv";
++    public static final String IDENTITY_MAP = "qz";
+     public static final String WORLD = "amu";
+     public static final String WORLD_SERVER = "oo";
+diff --git a/mccextensions-adapter-kisde-1.12.2/src/main/java/dev/mccextensions/adapter/kisde1122/bridge/KisdeServerBridge.java b/mccextensions-adapter-kisde-1.12.2/src/main/java/dev/mccextensions/adapter/kisde1122/bridge/KisdeServerBridge.java
+index 2f777b9..47a65f1 100644
+--- a/mccextensions-adapter-kisde-1.12.2/src/main/java/dev/mccextensions/adapter/kisde1122/bridge/KisdeServerBridge.java
++++ b/mccextensions-adapter-kisde-1.12.2/src/main/java/dev/mccextensions/adapter/kisde1122/bridge/KisdeServerBridge.java
+@@ -3,4 +3,5 @@ package dev.mccextensions.adapter.kisde1122.bridge;
+ import com.google.gson.Gson;
+ import com.google.gson.GsonBuilder;
++import dev.mccextensions.adapter.kisde1122.Kisde1122Adapter;
+ import dev.mccextensions.adapter.kisde1122.NotchMappings1122;
+ import dev.mccextensions.api.ServerContext;
+@@ -11,4 +12,5 @@ import dev.mccextensions.api.capability.CapabilityRegistry;
+ import dev.mccextensions.api.capability.ChunkMapTelemetryCapability;
+ import dev.mccextensions.api.capability.ChunkPregenCapability;
++import dev.mccextensions.api.capability.OptimizationCapability;
+ import dev.mccextensions.api.capability.RngManipulationCapability;
+ import dev.mccextensions.api.command.CommandContext;
+@@ -92,4 +94,5 @@ public final class KisdeServerBridge implements ServerBridge {
+         }
+
++        capabilityInstances.put(OptimizationCapability.class, (OptimizationCapability) Kisde1122Adapter::enableAllocationOptimizations);
+         capabilityInstances.put(ChunkPregenCapability.class, createChunkPregenCapability());
+         capabilityInstances.put(ChunkMapTelemetryCapability.class, createChunkMapTelemetryCapability());
+diff --git a/mccextensions-adapter-kisde-1.12.2/src/test/java/dev/mccextensions/adapter/kisde1122/Kisde1122AdapterTest.java b/mccextensions-adapter-kisde-1.12.2/src/test/java/dev/mccextensions/adapter/kisde1122/Kisde1122AdapterTest.java
+index 2c34d62..645642b 100644
+--- a/mccextensions-adapter-kisde-1.12.2/src/test/java/dev/mccextensions/adapter/kisde1122/Kisde1122AdapterTest.java
++++ b/mccextensions-adapter-kisde-1.12.2/src/test/java/dev/mccextensions/adapter/kisde1122/Kisde1122AdapterTest.java
+@@ -1,4 +1,5 @@
+ package dev.mccextensions.adapter.kisde1122;
+
++import dev.mccextensions.adapter.kisde1122.patches.AllocationPatch;
+ import dev.mccextensions.api.adapter.AdapterConfig;
+ import dev.mccextensions.api.adapter.ClassPatch;
+@@ -11,10 +12,15 @@ import org.objectweb.asm.util.CheckClassAdapter;
+
+ import java.io.ByteArrayOutputStream;
++import java.io.IOException;
+ import java.io.InputStream;
+ import java.io.PrintWriter;
+ import java.io.StringWriter;
++import java.lang.reflect.Constructor;
++import java.lang.reflect.Field;
++import java.lang.reflect.Method;
+ import java.nio.file.Files;
+ import java.nio.file.Path;
+ import java.nio.file.Paths;
++import java.util.ArrayList;
+ import java.util.Collections;
+ import java.util.HashSet;
+@@ -56,5 +62,5 @@ public class Kisde1122AdapterTest {
+
+         List<ClassPatch> patches = adapter.createPatches(cfg);
+-        assertEquals(10, patches.size());
++        assertEquals(35, patches.size());
+
+         try (ZipFile zf = new ZipFile(REFERENCE_JAR.toFile());
+@@ -88,5 +94,90 @@ public class Kisde1122AdapterTest {
+     }
+
+-    private static byte[] readAll(InputStream is) throws Exception {
++    @Test
++    public void allocationPatchesPreserveCollisionBoundsAndPaletteIds() throws Exception {
++        Assume.assumeTrue(Files.isRegularFile(REFERENCE_JAR));
++        class ServerLoader extends java.net.URLClassLoader {
++            ServerLoader() throws IOException {
++                super(new java.net.URL[]{REFERENCE_JAR.toUri().toURL()}, Kisde1122AdapterTest.class.getClassLoader());
++            }
++
++            Class<?> patched(String name) throws IOException {
++                byte[] bytes = readAll(getResourceAsStream(name + ".class"));
++                byte[] out = new AllocationPatch(REFERENCE_JAR, name, null, 1)
++                        .transform(bytes, this, new PatchContext() {
++                            public void recordHookHit(String id) {}
++                            public void fail(String id, String message) { org.junit.Assert.fail(message); }
++                            public boolean verifyBytecode() { return true; }
++                        });
++                return defineClass(name, out, 0, out.length);
++            }
++        }
++        Field flag = Kisde1122Adapter.class.getDeclaredField("allocationOptimizations");
++        flag.setAccessible(true);
++        boolean previous = flag.getBoolean(null);
++        try (ServerLoader loader = new ServerLoader()) {
++            Class<?> block = loader.patched(NotchMappings1122.BLOCK);
++            Class<?> palette = loader.patched(NotchMappings1122.HASH_PALETTE);
++            flag.setBoolean(null, false);
++            List<Object> original = collisions(block);
++            checkPalette(palette, false);
++            Kisde1122Adapter.enableAllocationOptimizations();
++            assertEquals(original, collisions(block));
++            checkPalette(palette, true);
++        } finally {
++            flag.setBoolean(null, previous);
++        }
++    }
++
++    private static List<Object> collisions(Class<?> block) throws Exception {
++        ClassLoader loader = block.getClassLoader();
++        Class<?> pos = loader.loadClass(NotchMappings1122.BLOCK_POS);
++        Class<?> box = loader.loadClass(NotchMappings1122.BOUNDING_BOX);
++        Constructor<?> bounds = box.getConstructor(double.class, double.class, double.class,
++                double.class, double.class, double.class);
++        Method collect = block.getDeclaredMethod("a", pos, box, List.class, box);
++        collect.setAccessible(true);
++        Object full = block.getField("j").get(null);
++        Object slab = bounds.newInstance(0, 0, 0, 1, 0.5, 1);
++        List<Object> results = new ArrayList<>();
++        for (int x : new int[]{-30000000, -1, 0, 30000000}) {
++            Object origin = pos.getConstructor(int.class, int.class, int.class).newInstance(x, 64, -3);
++            for (double edge : new double[]{x - 1, x, Math.nextUp((double) x), x + 0.5, x + 1}) {
++                Object query = bounds.newInstance(x - 2, 64.25, -3, edge, 65, -2);
++                List<Object> hits = new ArrayList<>();
++                for (Object shape : new Object[]{full, slab, null}) collect.invoke(null, origin, query, hits, shape);
++                assertEquals(edge > x ? 2 : 0, hits.size());
++                results.add(hits);
++            }
++        }
++        return results;
++    }
++
++    private static void checkPalette(Class<?> palette, boolean enabled) throws Exception {
++        Field map = palette.getDeclaredField("a");
++        map.setAccessible(true);
++        Class<?> type = map.getType();
++        Field table = type.getDeclaredField("b");
++        table.setAccessible(true);
++        Method add = type.getMethod("c", Object.class);
++        Method id = type.getMethod("a", Object.class);
++        Method get = type.getMethod("a", int.class);
++        for (int bits = 5; bits <= 8; bits++) {
++            Object entries = map.get(palette.getConstructors()[0].newInstance(bits, null));
++            Object initial = table.get(entries);
++            Object[] states = new Object[(1 << bits) + 1];
++            for (int i = 0; i < states.length; i++) {
++                states[i] = new Object();
++                assertEquals(i, add.invoke(entries, states[i]));
++            }
++            assertEquals(enabled, initial == table.get(entries));
++            for (int i = 0; i < states.length; i++) {
++                assertEquals(i, id.invoke(entries, states[i]));
++                assertSame(states[i], get.invoke(entries, i));
++            }
++        }
++    }
++
++    private static byte[] readAll(InputStream is) throws IOException {
+         try (InputStream in = is; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+             byte[] buf = new byte[8192];
+diff --git a/mccextensions-api/build.gradle b/mccextensions-api/build.gradle
+index 3733611..ed33840 100644
+--- a/mccextensions-api/build.gradle
++++ b/mccextensions-api/build.gradle
+@@ -20,2 +20,4 @@ publishing {
+     }
+ }
++
++sourceSets.main.java.srcDir rootProject.file('../MCCExtensions-BetterPerformance/support/mccextensions-api/src/main/java')
+diff --git a/settings.gradle b/settings.gradle
+index 656e204..c73e543 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -11,2 +11,5 @@ include(
+     'integration-tests'
+ )
++
++include 'BetterPerformance'
++project(':BetterPerformance').projectDir = file('../MCCExtensions-BetterPerformance')
