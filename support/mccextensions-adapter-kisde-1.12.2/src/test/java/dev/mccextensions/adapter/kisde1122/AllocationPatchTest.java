@@ -57,4 +57,18 @@ public class AllocationPatchTest {
         }
         assertSkipped(hopper, null, 2);
     }
+
+    @Test
+    public void skipsCollisionHelperWithSwappedBoxes() throws Exception {
+        ClassNode block = read(BLOCK);
+        for (MethodNode method : block.methods) {
+            if (!"(Let;Lbhb;Ljava/util/List;Lbhb;)V".equals(method.desc)) continue;
+            for (AbstractInsnNode node : method.instructions) {
+                if (node.getOpcode() != ALOAD) continue;
+                VarInsnNode local = (VarInsnNode) node;
+                if (local.var == 1 || local.var == 3) local.var = 4 - local.var;
+            }
+        }
+        assertSkipped(block, null, 1);
+    }
 }

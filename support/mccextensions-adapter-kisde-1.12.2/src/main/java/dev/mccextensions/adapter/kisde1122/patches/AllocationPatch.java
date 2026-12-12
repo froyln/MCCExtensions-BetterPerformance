@@ -104,8 +104,24 @@ public final class AllocationPatch implements ClassPatch {
                 ALOAD, ALOAD, INVOKEVIRTUAL, IFEQ, ALOAD, ALOAD, INVOKEINTERFACE, POP, RETURN};
         AbstractInsnNode node = code.getFirst();
         if (node.getOpcode() < 0) node = next(node);
+        int[] slots = {3, 3, 0, 4, 1, 4, 2, 4};
+        int slot = 0;
         for (int opcode : shape) {
             if (node == null || node.getOpcode() != opcode) return false;
+            if (node instanceof VarInsnNode && ((VarInsnNode) node).var != slots[slot++]) return false;
+            if (opcode == GETSTATIC) {
+                FieldInsnNode field = (FieldInsnNode) node;
+                if (!BLOCK.equals(field.owner) || !"k".equals(field.name) || !"Lbhb;".equals(field.desc)) return false;
+            }
+            if (opcode == INVOKEVIRTUAL) {
+                MethodInsnNode call = (MethodInsnNode) node;
+                String expected = slot == 3 ? "a(Let;)Lbhb;" : "c(Lbhb;)Z";
+                if (!BOUNDING_BOX.equals(call.owner) || !expected.equals(call.name + call.desc)) return false;
+            }
+            if (node instanceof JumpInsnNode) {
+                AbstractInsnNode destination = next(((JumpInsnNode) node).label);
+                if (destination == null || destination.getOpcode() != RETURN) return false;
+            }
             node = next(node);
         }
         if (node != null) return false;
