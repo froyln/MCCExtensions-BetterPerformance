@@ -213,6 +213,11 @@ public final class AllocationPatch implements ClassPatch {
                 || reload.getOpcode() != ALOAD || !(hasNext instanceof MethodInsnNode)
                 || !"hasNext".equals(((MethodInsnNode) hasNext).name)
                 || !"next".equals(((MethodInsnNode) item).name)) return false;
+        if (((VarInsnNode) store).var != 1 || ((VarInsnNode) load).var != 1
+                || ((VarInsnNode) reload).var != 1) return false;
+        for (AbstractInsnNode n = item.getNext(); n != null; n = n.getNext()) {
+            if (n instanceof VarInsnNode && ((VarInsnNode) n).var == 1) return false;
+        }
         fast.set(iterator, new VarInsnNode(ASTORE, 3));
         fast.insertBefore(store, new InsnNode(ICONST_0));
         fast.set(store, new VarInsnNode(ISTORE, 1));

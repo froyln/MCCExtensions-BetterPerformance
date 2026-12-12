@@ -26,7 +26,7 @@ public class AllocationPatchTest {
     }
 
     private static void assertSkipped(ClassNode node, String enumType, int sites) {
-        ClassWriter writer = new ClassWriter(0);
+        ClassWriter writer = new JarInspectingClassWriter(ClassWriter.COMPUTE_FRAMES, Kisde1122AdapterTest.referenceJar(), AllocationPatchTest.class.getClassLoader());
         node.accept(writer);
         AllocationPatch patch = new AllocationPatch(Kisde1122AdapterTest.referenceJar(), node.name, enumType, sites);
         assertNull(patch.transform(writer.toByteArray(), AllocationPatchTest.class.getClassLoader(), new PatchContext() {
@@ -41,5 +41,20 @@ public class AllocationPatchTest {
         ClassNode world = read(WORLD);
         world.fields.add(new FieldNode(ACC_PRIVATE | ACC_STATIC, "mccextensions$loopValues", "[L" + FACING + ";", null, null));
         assertSkipped(world, FACING, 3);
+    }
+
+    @Test
+    public void skipsHopperWithReorderedLocals() throws Exception {
+        ClassNode hopper = read(TILE_ENTITY_HOPPER);
+        for (MethodNode method : hopper.methods) {
+            if (!"p".equals(method.name) || !"()Z".equals(method.desc)) continue;
+            for (AbstractInsnNode node : method.instructions) {
+                if (node instanceof VarInsnNode) {
+                    VarInsnNode local = (VarInsnNode) node;
+                    if (local.var == 1 || local.var == 2) local.var = 3 - local.var;
+                }
+            }
+        }
+        assertSkipped(hopper, null, 2);
     }
 }
