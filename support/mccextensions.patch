@@ -40,10 +40,10 @@ index 821b213..afe7bff 100644
      }
  }
 diff --git a/integration-tests/src/test/java/dev/mccextensions/it/EndToEndAcceptanceIT.java b/integration-tests/src/test/java/dev/mccextensions/it/EndToEndAcceptanceIT.java
-index 90b12b2..a7ba876 100644
+index 90b12b2..e6a1d80 100644
 --- a/integration-tests/src/test/java/dev/mccextensions/it/EndToEndAcceptanceIT.java
 +++ b/integration-tests/src/test/java/dev/mccextensions/it/EndToEndAcceptanceIT.java
-@@ -324,4 +324,60 @@ public class EndToEndAcceptanceIT {
+@@ -324,4 +324,70 @@ public class EndToEndAcceptanceIT {
      }
 
 +    @Test
@@ -85,6 +85,16 @@ index 90b12b2..a7ba876 100644
 +            awaitBlock(run, "16017 65 8 piston_head", "Successfully found the block at 16017, 65, 8");
 +            awaitBlock(run, "16008 65 8 chest -1 {Items:[{id:\"minecraft:stone\",Count:1b}]}",
 +                    "Successfully found the block at 16008, 65, 8");
++            for (int x = 999; x <= 1002; x++) {
++                for (int z = -1; z <= 1; z++) run.sendLine("chunk load " + x + " " + z);
++            }
++            run.sendLine("fill 16012 78 5 16019 84 11 stone 0 hollow");
++            run.sendLine("setblock 16015 81 8 glowstone");
++            run.sendLine("blockinfo 16016 81 8");
++            if (!run.waitForLog("Light in: 14, above: 13", 10)) fail(run.logs());
++            run.sendLine("setblock 16015 81 8 air");
++            run.sendLine("blockinfo 16016 81 8");
++            if (!run.waitForLog("Light in: 0, above: 0", 10)) fail(run.logs());
 +            assertFalse(run.logs(), run.logs().contains("Failed transforming"));
 +            assertFalse(run.logs(), run.logs().contains("Skipping allocation optimization"));
 +        } finally {
@@ -184,10 +194,10 @@ index 36707ff..b96a960 100644
 +    }
  }
 diff --git a/mccextensions-adapter-kisde-1.12.2/src/main/java/dev/mccextensions/adapter/kisde1122/NotchMappings1122.java b/mccextensions-adapter-kisde-1.12.2/src/main/java/dev/mccextensions/adapter/kisde1122/NotchMappings1122.java
-index c9cf51f..b20c435 100644
+index c9cf51f..8fe594a 100644
 --- a/mccextensions-adapter-kisde-1.12.2/src/main/java/dev/mccextensions/adapter/kisde1122/NotchMappings1122.java
 +++ b/mccextensions-adapter-kisde-1.12.2/src/main/java/dev/mccextensions/adapter/kisde1122/NotchMappings1122.java
-@@ -26,4 +26,33 @@ public final class NotchMappings1122 {
+@@ -26,4 +26,34 @@ public final class NotchMappings1122 {
      public static final String CPACKET_CHAT_MESSAGE = "la";
      public static final String PLAYER_LIST = "pl";
 +    public static final String FACING = "fa";
@@ -197,6 +207,7 @@ index c9cf51f..b20c435 100644
 +    public static final String REDSTONE_TORCH = "ath";
 +    public static final String PISTON_BASE = "awj";
 +    public static final String FIRE = "aqq";
++    public static final String WORLD_SERVER_MULTI = "ok";
 +    public static final String WORLD_ENTITY_SPAWNER = "anb";
 +    public static final String ENTITY_LIVING_BASE = "vp";
 +    public static final String ENTITY_LIVING = "vq";

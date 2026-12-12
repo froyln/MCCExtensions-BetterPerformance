@@ -93,4 +93,18 @@ public class AllocationPatchTest {
         }
         assertSkipped(node, org.objectweb.asm.Type.getInternalName(Direction.class), 1);
     }
+
+    @Test
+    public void skipsWorldWithCustomLightLookup() throws Exception {
+        ClassNode world = read(WORLD);
+        for (MethodNode method : world.methods) {
+            if (!"b".equals(method.name) || !"(Lana;Let;)I".equals(method.desc)) continue;
+            for (AbstractInsnNode node : method.instructions) {
+                if (!(node instanceof MethodInsnNode)) continue;
+                MethodInsnNode call = (MethodInsnNode) node;
+                if ("e".equals(call.name) && "(Let;)Z".equals(call.desc)) call.name = "h";
+            }
+        }
+        assertSkipped(world, FACING, 3);
+    }
 }

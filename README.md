@@ -17,6 +17,8 @@ BetterPerformance reduces allocations in collision checks, chunk palettes, hoppe
 
 ## Benchmarks
 
+The table below predates the single-lookup lighting change. The [flashing-lamp benchmark](docs/README.md#flashing-lamp-benchmark) compares that change against the previous build.
+
 **TPS** measures ticks per second. Higher is faster. **MSPT** measures milliseconds per tick. Lower is faster.
 
 These tests used Carpet tick warp to remove the normal **20 TPS** cap. The TPS columns show uncapped throughput. A server running at normal speed has 50 ms to finish each tick.

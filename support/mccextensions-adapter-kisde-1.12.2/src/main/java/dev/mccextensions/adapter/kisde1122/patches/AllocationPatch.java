@@ -86,10 +86,81 @@ public final class AllocationPatch implements ClassPatch {
                     + " (expected " + expected + " sites, found " + matches + ")");
             return null;
         }
+        if (WORLD.equals(target)) {
+            int lightSites = 0;
+            for (MethodNode method : owner.methods) {
+                boolean read = "b".equals(method.name) && "(Lana;Let;)I".equals(method.desc);
+                boolean write = "a".equals(method.name) && "(Lana;Let;I)V".equals(method.desc);
+                if ((read || write) && useLoadedChunk(method, read)) lightSites++;
+            }
+            if (lightSites != 2 || owner.fields.stream().noneMatch(field ->
+                    "v".equals(field.name) && "Laxr;".equals(field.desc) && (field.access & ACC_STATIC) == 0)) {
+                System.err.println("[MCCExtensions] Skipping allocation optimization for incompatible world lighting");
+                return null;
+            }
+        }
         ClassWriter writer = new JarInspectingClassWriter(reader, ClassWriter.COMPUTE_FRAMES, jar, loader);
         owner.accept(writer);
         context.recordHookHit(expectedHookIds().get(0));
         return writer.toByteArray();
+    }
+
+    // Keep the original height checks, missing-chunk defaults and light notifications.
+    private static boolean useLoadedChunk(MethodNode method, boolean read) {
+        for (AbstractInsnNode first : method.instructions) {
+            if (!local(first, ALOAD, 0) || !local(next(first), ALOAD, 2)) continue;
+            AbstractInsnNode check = next(next(first));
+            if (!worldCall(check, "e", "(Let;)Z")) continue;
+            AbstractInsnNode branch = next(check);
+            if (branch == null || branch.getOpcode() != (read ? IFNE : IFEQ)) return false;
+            AbstractInsnNode lookup = read
+                    ? next(((JumpInsnNode) branch).label) : next(branch);
+            if (!local(lookup, ALOAD, 0) || !local(next(lookup), ALOAD, 2)) return false;
+            AbstractInsnNode get = next(next(lookup));
+            if (!worldCall(get, "f", "(Let;)Laxw;") || !local(next(get), ASTORE, read ? 3 : 4)) return false;
+
+            LabelNode vanilla = new LabelNode();
+            LabelNode found = new LabelNode();
+            LabelNode server = new LabelNode();
+            InsnList fast = new InsnList();
+            fast.add(enabled());
+            fast.add(new JumpInsnNode(IFEQ, vanilla));
+            for (String type : new String[]{WORLD_SERVER, WORLD_SERVER_MULTI}) {
+                fast.add(new VarInsnNode(ALOAD, 0));
+                fast.add(new MethodInsnNode(INVOKEVIRTUAL, "java/lang/Object", "getClass", "()Ljava/lang/Class;", false));
+                fast.add(new LdcInsnNode(Type.getObjectType(type)));
+                fast.add(new JumpInsnNode(IF_ACMPEQ, server));
+            }
+            fast.add(new JumpInsnNode(GOTO, vanilla));
+            fast.add(server);
+            fast.add(new VarInsnNode(ALOAD, 0));
+            fast.add(new FieldInsnNode(GETFIELD, WORLD, "v", "Laxr;"));
+            for (String axis : new String[]{"p", "r"}) {
+                fast.add(new VarInsnNode(ALOAD, 2));
+                fast.add(new MethodInsnNode(INVOKEVIRTUAL, BLOCK_POS, axis, "()I", false));
+                fast.add(new InsnNode(ICONST_4));
+                fast.add(new InsnNode(ISHR));
+            }
+            fast.add(new MethodInsnNode(INVOKEINTERFACE, "axr", "a", "(II)Laxw;", true));
+            fast.add(new InsnNode(DUP));
+            fast.add(new JumpInsnNode(IFNONNULL, found));
+            fast.add(new InsnNode(POP));
+            fast.add(vanilla);
+            method.instructions.insertBefore(first, fast);
+            method.instructions.insert(get, found);
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean local(AbstractInsnNode node, int opcode, int slot) {
+        return node instanceof VarInsnNode && node.getOpcode() == opcode && ((VarInsnNode) node).var == slot;
+    }
+
+    private static boolean worldCall(AbstractInsnNode node, String name, String descriptor) {
+        if (!(node instanceof MethodInsnNode) || node.getOpcode() != INVOKEVIRTUAL) return false;
+        MethodInsnNode call = (MethodInsnNode) node;
+        return WORLD.equals(call.owner) && name.equals(call.name) && descriptor.equals(call.desc);
     }
 
     private static boolean reservePaletteSpace(MethodNode method) {
