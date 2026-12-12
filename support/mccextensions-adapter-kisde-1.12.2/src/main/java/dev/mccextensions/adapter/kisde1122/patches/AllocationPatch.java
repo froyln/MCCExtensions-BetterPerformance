@@ -8,6 +8,11 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.*;
+import org.objectweb.asm.tree.analysis.Analyzer;
+import org.objectweb.asm.tree.analysis.AnalyzerException;
+import org.objectweb.asm.tree.analysis.Frame;
+import org.objectweb.asm.tree.analysis.SourceInterpreter;
+import org.objectweb.asm.tree.analysis.SourceValue;
 
 import java.nio.file.Path;
 import java.util.Collections;
@@ -48,11 +53,21 @@ public final class AllocationPatch implements ClassPatch {
             owner.fields.add(new FieldNode(ACC_PRIVATE | ACC_STATIC | ACC_VOLATILE | ACC_SYNTHETIC,
                     CACHE, array, null, null));
             for (MethodNode method : owner.methods) {
-                for (AbstractInsnNode node : method.instructions.toArray()) {
+                Frame<SourceValue>[] frames = null;
+                AbstractInsnNode[] instructions = method.instructions.toArray();
+                for (AbstractInsnNode node : instructions) {
                     if (node.getOpcode() != INVOKESTATIC) continue;
                     MethodInsnNode call = (MethodInsnNode) node;
-                    if (enumType.equals(call.owner) && "values".equals(call.name)
-                            && ("()" + array).equals(call.desc) && readOnlyLoop(call)) {
+                    if (!enumType.equals(call.owner) || !"values".equals(call.name)
+                            || !("()" + array).equals(call.desc)) continue;
+                    if (frames == null) {
+                        try {
+                            frames = new Analyzer<>(new SourceInterpreter()).analyze(target, method);
+                        } catch (AnalyzerException incompatible) {
+                            break;
+                        }
+                    }
+                    if (readOnlyLoop(call, instructions, frames)) {
                         cacheValues(method.instructions, call, array);
                         matches++;
                     }
@@ -171,14 +186,16 @@ public final class AllocationPatch implements ClassPatch {
     }
 
     // Only share the compiler's private foreach array, never a values() result that can escape.
-    private static boolean readOnlyLoop(MethodInsnNode call) {
+    private static boolean readOnlyLoop(MethodInsnNode call, AbstractInsnNode[] instructions,
+                                        Frame<SourceValue>[] frames) {
         AbstractInsnNode store = next(call);
         if (!(store instanceof VarInsnNode) || store.getOpcode() != ASTORE) return false;
         int slot = ((VarInsnNode) store).var;
         int reads = 0;
-        for (AbstractInsnNode n = next(store); n != null; n = next(n)) {
-            if (!(n instanceof VarInsnNode) || ((VarInsnNode) n).var != slot) continue;
-            if (n.getOpcode() != ALOAD) break;
+        for (int i = 0; i < instructions.length; i++) {
+            AbstractInsnNode n = instructions[i];
+            if (n.getOpcode() != ALOAD || ((VarInsnNode) n).var != slot || frames[i] == null) continue;
+            if (!frames[i].getLocal(slot).insns.contains(store)) continue;
             AbstractInsnNode use = next(n);
             if (reads == 0 && use.getOpcode() == ARRAYLENGTH) reads++;
             else if (reads == 1 && use.getOpcode() == ILOAD && next(use).getOpcode() == AALOAD) reads++;

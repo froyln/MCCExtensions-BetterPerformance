@@ -71,4 +71,26 @@ public class AllocationPatchTest {
         }
         assertSkipped(block, null, 1);
     }
+
+    private enum Direction { NORTH, SOUTH }
+
+    private static class ConditionalArray {
+        static Direction[] values(boolean clear) {
+            Direction[] result = Direction.values();
+            int last = result.length - 1;
+            Direction value = result[last];
+            if (clear && value == Direction.SOUTH) result = null;
+            return result;
+        }
+    }
+
+    @Test
+    public void skipsArrayThatEscapesPastConditionalStore() throws Exception {
+        ClassNode node = new ClassNode();
+        String resource = "/" + org.objectweb.asm.Type.getInternalName(ConditionalArray.class) + ".class";
+        try (java.io.InputStream in = getClass().getResourceAsStream(resource)) {
+            new ClassReader(in).accept(node, 0);
+        }
+        assertSkipped(node, org.objectweb.asm.Type.getInternalName(Direction.class), 1);
+    }
 }
