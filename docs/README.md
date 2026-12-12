@@ -18,12 +18,18 @@ The adapter patches classes in memory. Each enum cache fills on first use after 
 
 BetterPerformance leaves chunk loads, neighbor updates, lighting propagation, piston movement, transfer cooldowns, spawn attempts and random calls in place. It never writes Carpet rules. Existing non-vanilla settings remain active. For vanilla behavior, check that `redstoneDustAlgorithm` is `vanilla` and that `newLight`, `optimizedTileEntities`, `optimizedTileEntityRemoval` and `optimizedDespawnRange` are all `false`.
 
-From the patched MCCExtensions checkout, run `./gradlew :integration-tests:test --tests '*betterPerformance*'` to check those defaults on a fresh test world, transfer an item from the last hopper slot, and power dust beside an unloaded chunk. The test requires the neighboring chunk to load and its piston to extend.
-
 Allocation savings depend on workload and JVM optimizations. Compare tick times and garbage collection under the same load before and after installation.
 
 ## Verification
 
-From the patched MCCExtensions checkout, run `./gradlew :mccextensions-adapter-kisde-1.12.2:test` with the reference server JAR available. The adapter tests compare collision results at exact and near-touching boundaries and check identity lookups through promotion for every 5–8-bit hash palette. They also verify all transformed classes with ASM.
+Run the following from the patched MCCExtensions checkout. Set `KISDE_JAR` to the absolute path of your unmodified Kisde-Carpet 1.12.2 end-portal-fix JAR. The child server runs with the Gradle Java 8 toolchain.
+
+```sh
+./gradlew -PkisdeJar="${KISDE_JAR:?Set KISDE_JAR first}" :mccextensions-adapter-kisde-1.12.2:test :integration-tests:test --tests '*betterPerformance*'
+```
+
+An explicit missing file fails verification. Without the property, Gradle looks for `../Kisde-carpet/build/distributions/Kisde-Carpet-1.12.2-end-portal-fix.jar`. Server-dependent tests skip when that default is absent.
+
+The adapter tests verify all transformed classes with ASM. They check collision boundaries, palette promotion and fallback on incompatible bytecode. The live test checks default rules, transfers an item from the last hopper slot and powers dust beside an unloaded chunk. The neighboring chunk must load and its piston must extend.
 
 The collision and palette work draws on [Lithium’s optimization categories](https://github.com/CaffeineMC/lithium/wiki/Configuration-File/8aa578362757acb68e3ad8662889b8bab47a5b28). BetterPerformance uses Minecraft 1.12.2’s own intersection and palette methods and requires no additional mod.
