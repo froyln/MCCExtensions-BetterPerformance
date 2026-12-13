@@ -40,21 +40,22 @@ Both configurations used the same patched launcher on Kisde-Carpet 1.12.2, OpenJ
 
 ## Build
 
-The extension requires the `server.allocationOptimizations` capability. The included [patch](support/mccextensions.patch) connects the API and adapter sources under `support/` to a pinned MCCExtensions checkout. Use a fresh directory and keep both repositories side by side with the names shown. Install a JDK for Gradle 8.14 and a Java 8 JDK for the build toolchain.
+Use a JDK compatible with Gradle 8.14 and a Java 8 JDK for compilation. Build against the current MCCExtensions API with both checkouts side by side.
 
 ```sh
 git clone https://github.com/froyln/MCCExtensions-BetterPerformance.git
 git clone https://github.com/froyln/MCCExtensions.git
 cd MCCExtensions
-git checkout --detach 45897181ae8a8b5edd3eaeff70f115078197ebe5
-git apply ../MCCExtensions-BetterPerformance/support/mccextensions.patch
-./gradlew :BetterPerformance:jar :mccextensions-launcher:shadowJar
+./gradlew :mccextensions-api:publishToMavenLocal :mccextensions-testkit:publishToMavenLocal :mccextensions-launcher:shadowJar :mccextensions-agent:shadowJar
+./gradlew -p ../MCCExtensions-BetterPerformance build
 ```
+
+The benchmarks above used the [legacy pinned build](https://github.com/froyln/MCCExtensions-BetterPerformance/tree/5f038e3#build). The files in `support/` apply only to that build.
 
 ## Install
 
 1. Stop the server. Remove `performance-1.0.0.jar` if you installed the earlier extension.
-2. Use `MCCExtensions/mccextensions-launcher/build/libs/mccextensions.jar` as the [launcher](https://github.com/froyln/MCCExtensions/blob/45897181ae8a8b5edd3eaeff70f115078197ebe5/docs/operator/getting-started.md). The launcher contains the required adapter.
+2. Follow the [launcher setup guide](https://github.com/froyln/MCCExtensions/blob/main/docs/operator/getting-started.md). Install a matching adapter that provides `server.allocationOptimizations` in `mccextensions/adapters/`. See the [Kisde adapter](https://github.com/froyln/MCCExtensions-Adapter-Kisde-Carpet).
 3. Copy `MCCExtensions-BetterPerformance/build/libs/BetterPerformance-1.0.0.jar` into `mccextensions/extensions/`.
 4. Start the server. Check the console for `BetterPerformance enabled allocation optimizations`.
 
