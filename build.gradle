@@ -11,5 +11,7 @@ repositories {
 }
 
 dependencies {
+    testImplementation "junit:junit:4.13.2"
+    testImplementation(findProject(":mccextensions-testkit") ?: "com.github.froyln.MCCExtensions:mccextensions-testkit:1.0.0")
     compileOnly(findProject(':mccextensions-api') ?: 'com.github.froyln.MCCExtensions:mccextensions-api:1.0.0')
 }
