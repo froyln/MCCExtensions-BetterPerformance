@@ -15,6 +15,37 @@
 
 BetterPerformance reduces allocations in collision checks, chunk palettes, hopper scans, lighting, redstone and entity updates. It leaves vanilla chunk loading and update order in place. It does not change Carpet rules or edit the server JAR.
 
+## Commands
+
+Use the server console or an account with operator level 2 or higher. Run `/BetterPerformance` to see the master switch and configured groups. Tab completion lists the options. The lowercase command also works.
+
+```text
+/BetterPerformance enable false
+/BetterPerformance LightOptimization false
+/BetterPerformance enable true
+```
+
+This pauses every optimization, deselects lighting, then resumes with lighting off. The command stays available while paused. Use `/BetterPerformance all false` to clear every selection or `/BetterPerformance all true` to select every group. Neither changes the master switch. All settings reset to enabled on restart.
+
+Use `/BetterPerformance <option> true` or `/BetterPerformance <option> false` for each group.
+
+| Option | Affected code |
+| --- | --- |
+| `LightOptimization` | World and chunk lighting loops |
+| `HopperOptimization` | Empty and full inventory checks |
+| `RedstoneOptimization` | Neighbor power checks, dust, torches, diodes, buttons and levers |
+| `PistonOptimization` | Piston base direction loops |
+| `MobSpawningOptimization` | Creature type iteration |
+| `EquipmentOptimization` | Entity equipment and tracking loops |
+| `CollisionOptimization` | Full block collision checks |
+| `PaletteOptimization` | Initial capacity of newly created chunk palettes |
+| `FluidOptimization` | Flowing and stationary liquid loops |
+| `BlockOptimization` | Fire, sponge, frosted ice and concrete powder loops |
+| `PathfindingOptimization` | Swimming pathfinding |
+| `WorldGenerationOptimization` | Glowstone generation |
+
+Disabling a group bypasses its optimized paths on subsequent calls. Existing palettes retain their capacity. These controls leave the underlying game mechanics enabled.
+
 ## Benchmarks
 
 The table below predates the single-lookup lighting change. The [flashing-lamp benchmark](docs/README.md#flashing-lamp-benchmark) compares that change against the previous build.
@@ -45,8 +76,10 @@ Use a JDK compatible with Gradle 8.14 and a Java 8 JDK for compilation. Build ag
 ```sh
 git clone https://github.com/froyln/MCCExtensions-BetterPerformance.git
 git clone https://github.com/froyln/MCCExtensions.git
+git clone https://github.com/froyln/MCCExtensions-Adapter-Kisde-Carpet.git
 cd MCCExtensions
 ./gradlew :mccextensions-api:publishToMavenLocal :mccextensions-testkit:publishToMavenLocal :mccextensions-launcher:shadowJar :mccextensions-agent:shadowJar
+./gradlew -p ../MCCExtensions-Adapter-Kisde-Carpet shadowJar
 ./gradlew -p ../MCCExtensions-BetterPerformance build
 ```
 
@@ -55,8 +88,8 @@ The benchmarks above used the [legacy pinned build](https://github.com/froyln/MC
 ## Install
 
 1. Stop the server. Remove `performance-1.0.0.jar` if you installed the earlier extension.
-2. Follow the [launcher setup guide](https://github.com/froyln/MCCExtensions/blob/main/docs/operator/getting-started.md). Install a matching adapter that provides `server.allocationOptimizations` in `mccextensions/adapters/`. See the [Kisde adapter](https://github.com/froyln/MCCExtensions-Adapter-Kisde-Carpet).
+2. Follow the [launcher setup guide](https://github.com/froyln/MCCExtensions/blob/main/docs/operator/getting-started.md). Update the launcher and install the matching `*-all.jar` adapter that provides `server.optimizationControls` in `mccextensions/adapters/`. See the [Kisde adapter](https://github.com/froyln/MCCExtensions-Adapter-Kisde-Carpet).
 3. Copy `MCCExtensions-BetterPerformance/build/libs/BetterPerformance-1.0.0.jar` into `mccextensions/extensions/`.
 4. Start the server. Check the console for `BetterPerformance enabled allocation optimizations`.
 
-To disable the optimizations, remove the extension JAR and restart. Existing non-vanilla Carpet settings remain active.
+To uninstall, remove the extension JAR and restart. Existing non-vanilla Carpet settings remain active.
